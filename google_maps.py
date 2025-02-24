@@ -53,8 +53,7 @@ depot_latlng = geocode(DEPOT_ADDRESS)
 locations.append(depot_latlng)
 location_types.append("depot")
 # デポの時間窓: 車の出発可能時刻から非常に遅い時間まで、と広くとる
-time_windows.append((0, 999999999))  
-# time_windows.append((0 - 1800, 999999999 + 3600 * 6))  # 30分早く & 6時間遅く
+time_windows.append((0, 999999999))
 
 
 # ピックアップ＆ドロップを順に追加
@@ -80,36 +79,51 @@ for req in requests:
     time_windows.append((earliest, latest+3600*3)) # ピックアップ後3時間以内など適当
 
 # =========================================
+# 2.5 時間窓の調整（バッファを追加）
+# =========================================
+# buffer_time = 900  # 15分のバッファ (秒単位)
+
+# for i in range(len(time_windows)):
+#     tw_start, tw_end = time_windows[i]
+#     time_windows[i] = (max(0, tw_start - buffer_time), tw_end + buffer_time)
+buffer_time = 900  # 15分 (900秒)
+
+for i in range(len(time_windows)):
+    tw_start, tw_end = time_windows[i]
+    adjusted_tw_start = max(0, tw_start - buffer_time)
+    adjusted_tw_end = max(adjusted_tw_start, tw_end + buffer_time)  # tw_start が tw_end を超えないように調整
+    time_windows[i] = (adjusted_tw_start, adjusted_tw_end)
+
+
+print("Updated Time Windows:")
+for i, (tw_start, tw_end) in enumerate(time_windows):
+    print(f"  Location {i}: {tw_start} - {tw_end}")
+
+
+# =========================================
 # 3. Distance Matrix の取得
 #    全地点間の移動時間を2次元リストで作成
 # =========================================
 def create_time_matrix(locations):
-    """locations: [(lat, lng), (lat, lng), ...] のリスト"""
-    # Distance Matrix APIにまとめて問い合わせる
-    # locations が多い場合は分割してAPIを複数回呼ぶ工夫が必要(最大100要素制限など)
-    all_latlngs = [(loc[0], loc[1]) for loc in locations]
-    
     distance_matrix_result = gmaps.distance_matrix(
-        all_latlngs,
-        all_latlngs,
-        mode="driving",
-        departure_time=datetime.now()  # 実際の出発想定時刻
+        locations, locations, mode="driving",
+        departure_time=int(datetime(2025, 2, 25, 9, 0, 0).timestamp())
     )
 
-    # time_matrix[i][j] = i→j への移動にかかる秒数
     n = len(locations)
-    time_matrix = [[0]*n for _ in range(n)]
+    time_matrix = [[0] * n for _ in range(n)]
 
     for i in range(n):
         row = distance_matrix_result["rows"][i]["elements"]
         for j in range(n):
             if row[j]["status"] == "OK":
                 travel_time = row[j].get("duration_in_traffic", row[j]["duration"])["value"]
-                time_matrix[i][j] = max(travel_time, 1)  # 最低1秒にする
+                time_matrix[i][j] = max(travel_time, 1)  # 最小1秒を保証
             else:
-                time_matrix[i][j] = 3600 * 3  # 3時間に設定
-
+                time_matrix[i][j] = 1800  # 30分に短縮 (元は3時間)
+    
     return time_matrix
+
 
 time_matrix = create_time_matrix(locations)
 
@@ -155,19 +169,18 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     time_dimension = routing.GetDimensionOrDie("Time")
 
     # 各地点の時間窓を設定
+    # for location_idx, (tw_start, tw_end) in enumerate(time_windows):
+    #     index = manager.NodeToIndex(location_idx)
+    #     time_dimension.CumulVar(index).SetRange(max(0, tw_start), tw_end + 1800)  # 30分の余裕を追加
     for location_idx, (tw_start, tw_end) in enumerate(time_windows):
-        # depot(0) も広いウインドウが入っていると仮定
         index = manager.NodeToIndex(location_idx)
-        time_dimension.CumulVar(index).SetRange(tw_start, tw_end)
+        relaxed_tw_start = max(0, tw_start - 1800)  # 30分前倒し
+        relaxed_tw_end = tw_end + 3600  # 1時間余裕を追加
+        time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
+
 
     # 最適化の戦略などのパラメータを設定
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
-    # search_parameters.first_solution_strategy = (
-    #     routing_enums.FirstSolutionStrategy.PATH_CHEAPEST_ARC
-    # )
-    # search_parameters.local_search_metaheuristic = (
-    #     routing_enums.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
-    # )
     search_parameters.first_solution_strategy = (
     routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
     )
