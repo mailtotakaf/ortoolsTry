@@ -171,8 +171,8 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     # 時間の次元を作成(単位は秒)
     routing.AddDimension(
         transit_callback_index,
-        3600 * 2,  # 最大待機時間 2時間
-        3600 * 8,  # 1ルートあたりの最大累積時間 8時間
+        3600 * 3,  # 最大待機時間を3時間に増やす
+        3600 * 12,  # ルート全体の最大累積時間を12時間に増やす
         False,
         "Time"
     )
@@ -185,11 +185,13 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     for location_idx, (tw_start, tw_end) in enumerate(time_windows):
         index = manager.NodeToIndex(location_idx)
         relaxed_tw_start = max(0, tw_start - 1800)  # 30分前倒し
-        relaxed_tw_end = tw_end + 3600  # 1時間余裕を追加
+        relaxed_tw_end = max(relaxed_tw_start, tw_end + 3600)  # 1時間余裕を追加
 
-        print(f"Locationああ {location_idx} | Original TW: ({tw_start}, {tw_end}) | Relaxed TW: ({relaxed_tw_start}, {relaxed_tw_end})")
+        print(f"Location {location_idx} | Original TW: ({tw_start}, {tw_end}) | Relaxed TW: ({relaxed_tw_start}, {relaxed_tw_end})")
+
         if relaxed_tw_start > relaxed_tw_end:
-            print("あかんわ")
+            print(f"🚨 エラー: {location_idx} の時間窓が矛盾しています")
+            continue  # 矛盾があればスキップする
 
         time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
 
