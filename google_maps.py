@@ -180,21 +180,18 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     time_dimension = routing.GetDimensionOrDie("Time")
 
     # 各地点の時間窓を設定
-    # for location_idx, (tw_start, tw_end) in enumerate(time_windows):
-    #     index = manager.NodeToIndex(location_idx)
-    #     time_dimension.CumulVar(index).SetRange(max(0, tw_start), tw_end + 1800)  # 30分の余裕を追加
     for location_idx, (tw_start, tw_end) in enumerate(time_windows):
-        index = manager.NodeToIndex(location_idx)
-        relaxed_tw_start = max(0, tw_start - 1800)  # 30分前倒し
-        relaxed_tw_end = max(tw_end + 3600, relaxed_tw_start)  # 1時間余裕を追加
-
-        print(f"Location {location_idx} | Original TW: ({tw_start}, {tw_end}) | Relaxed TW: ({relaxed_tw_start}, {relaxed_tw_end})")
+        relaxed_tw_start = max(0, tw_start - 1800)
+        relaxed_tw_end = max(tw_end + 3600, tw_start)
 
         if relaxed_tw_start > relaxed_tw_end:
-            print(f"🚨 エラー: {location_idx} の時間窓が矛盾しています")
-            continue  # 矛盾があればスキップする
+            print(f"🚨 矛盾する時間窓: Location {location_idx} | Start: {relaxed_tw_start}, End: {relaxed_tw_end}")
+
+        # 修正: index を取得
+        index = manager.NodeToIndex(location_idx)
 
         time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
+
 
     # 最適化の戦略などのパラメータを設定
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
