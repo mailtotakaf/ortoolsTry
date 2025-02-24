@@ -81,11 +81,6 @@ for req in requests:
 # =========================================
 # 2.5 時間窓の調整（バッファを追加）
 # =========================================
-# buffer_time = 900  # 15分のバッファ (秒単位)
-
-# for i in range(len(time_windows)):
-#     tw_start, tw_end = time_windows[i]
-#     time_windows[i] = (max(0, tw_start - buffer_time), tw_end + buffer_time)
 buffer_time = 900  # 15分 (900秒)
 
 for i in range(len(time_windows)):
@@ -171,8 +166,8 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     # 時間の次元を作成(単位は秒)
     routing.AddDimension(
         transit_callback_index,
-        3600 * 6,  # 最大待機時間を6時間に増やす
-        3600 * 24,  # ルート全体の最大累積時間を24時間に増やす
+        3600 * 12,  # 待機時間の最大値を12時間に
+        3600 * 48,  # ルートの最大累積時間を48時間に
         False,
         "Time"
     )
@@ -181,15 +176,15 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
 
     # 各地点の時間窓を設定
     for location_idx, (tw_start, tw_end) in enumerate(time_windows):
-        relaxed_tw_start = max(0, tw_start - 1800)
-        relaxed_tw_end = max(tw_end + 3600, tw_start)
+        relaxed_tw_start = max(0, tw_start - 1800)  # 30分前から許可
+        relaxed_tw_end = tw_end + 3600  # 1時間後まで許可
 
+        # もし relaxed_tw_start > relaxed_tw_end になった場合、エラーになるので修正
         if relaxed_tw_start > relaxed_tw_end:
             print(f"🚨 矛盾する時間窓: Location {location_idx} | Start: {relaxed_tw_start}, End: {relaxed_tw_end}")
+            relaxed_tw_end = relaxed_tw_start + 1800  # 最小30分の幅を確保
 
-        # 修正: index を取得
         index = manager.NodeToIndex(location_idx)
-
         time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
 
 
