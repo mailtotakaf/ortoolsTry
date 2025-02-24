@@ -171,11 +171,12 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     # 時間の次元を作成(単位は秒)
     routing.AddDimension(
         transit_callback_index,
-        3600 * 3,  # 最大待機時間を3時間に増やす
-        3600 * 12,  # ルート全体の最大累積時間を12時間に増やす
+        3600 * 6,  # 最大待機時間を6時間に増やす
+        3600 * 24,  # ルート全体の最大累積時間を24時間に増やす
         False,
         "Time"
     )
+
     time_dimension = routing.GetDimensionOrDie("Time")
 
     # 各地点の時間窓を設定
@@ -185,7 +186,7 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     for location_idx, (tw_start, tw_end) in enumerate(time_windows):
         index = manager.NodeToIndex(location_idx)
         relaxed_tw_start = max(0, tw_start - 1800)  # 30分前倒し
-        relaxed_tw_end = max(relaxed_tw_start, tw_end + 3600)  # 1時間余裕を追加
+        relaxed_tw_end = max(tw_end + 3600, relaxed_tw_start)  # 1時間余裕を追加
 
         print(f"Location {location_idx} | Original TW: ({tw_start}, {tw_end}) | Relaxed TW: ({relaxed_tw_start}, {relaxed_tw_end})")
 
@@ -195,12 +196,12 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
 
         time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
 
-
     # 最適化の戦略などのパラメータを設定
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
     search_parameters.first_solution_strategy = (
         # routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
-        routing_enums_pb2.FirstSolutionStrategy.SAVINGS
+        # routing_enums_pb2.FirstSolutionStrategy.SAVINGS
+        routing_enums_pb2.FirstSolutionStrategy.AUTOMATIC
     )
     search_parameters.local_search_metaheuristic = (
         routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
