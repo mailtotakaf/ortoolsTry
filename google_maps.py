@@ -121,11 +121,21 @@ def create_time_matrix(locations):
                 time_matrix[i][j] = max(travel_time, 1)  # 最小1秒を保証
             else:
                 time_matrix[i][j] = 1800  # 30分に短縮 (元は3時間)
-    
+            
+    # 🔥 デバッグ出力
+    print("\n===== Time Matrix (移動時間) =====")
+    for row in time_matrix:
+        print("でばっぐrow：", row)
+    print("================================\n")
+
     return time_matrix
 
 
 time_matrix = create_time_matrix(locations)
+
+print("Time Matrixっす:")
+for row in time_matrix:
+    print(row)
 
 # =========================================
 # 4. OR-Tools を使って経路最適化 (時間窓制約つき)
@@ -161,9 +171,9 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
     # 時間の次元を作成(単位は秒)
     routing.AddDimension(
         transit_callback_index,
-        999999999,  # 待機を許容する最大スラック(大きめに)
-        999999999,  # 1ルートあたりの最大累積時間(大きめに)
-        False,      # start cumul to zero
+        3600 * 2,  # 最大待機時間 2時間
+        3600 * 8,  # 1ルートあたりの最大累積時間 8時間
+        False,
         "Time"
     )
     time_dimension = routing.GetDimensionOrDie("Time")
@@ -176,13 +186,19 @@ def solve_vrp_with_time_windows(time_matrix, time_windows):
         index = manager.NodeToIndex(location_idx)
         relaxed_tw_start = max(0, tw_start - 1800)  # 30分前倒し
         relaxed_tw_end = tw_end + 3600  # 1時間余裕を追加
+
+        print(f"Locationああ {location_idx} | Original TW: ({tw_start}, {tw_end}) | Relaxed TW: ({relaxed_tw_start}, {relaxed_tw_end})")
+        if relaxed_tw_start > relaxed_tw_end:
+            print("あかんわ")
+
         time_dimension.CumulVar(index).SetRange(relaxed_tw_start, relaxed_tw_end)
 
 
     # 最適化の戦略などのパラメータを設定
     search_parameters = pywrapcp.DefaultRoutingSearchParameters()
     search_parameters.first_solution_strategy = (
-    routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+        # routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
+        routing_enums_pb2.FirstSolutionStrategy.SAVINGS
     )
     search_parameters.local_search_metaheuristic = (
         routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
